@@ -3,225 +3,59 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>Карта и Транспорт СПб</title>
-  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <title>Яндекс.Карты и Транспорт СПб</title>
+  <script>
+    document.write('<script src="https://telegram.org' + '/js/telegram-web-app.js"><\/script>');
+  </script>
   <style>
-    html, body { margin: 0; padding: 0; height: 100%; font-family: sans-serif; background: #1e293b; overflow: hidden; touch-action: none; }
-    #viewport { position: relative; width: 100%; height: 100%; overflow: hidden; background: #e5e7eb; }
-    #tiles, #markers { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
-    .tile { position: absolute; width: 256px; height: 256px; user-select: none; pointer-events: none; }
-    .top-panel {
+    html, body { margin: 0; padding: 0; height: 100%; background: #0f172a; font-family: sans-serif; overflow: hidden; }
+    .bar {
       position: fixed; top: 10px; left: 10px; right: 10px; z-index: 100;
-      background: rgba(15, 23, 42, 0.94); padding: 9px; border-radius: 14px;
-      box-shadow: 0 4px 16px rgba(0,0,0,0.4); color: #fff;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      background: rgba(15, 23, 42, 0.94); color: #fff; padding: 9px 12px;
+      border-radius: 14px; box-shadow: 0 4px 16px rgba(0,0,0,0.45); font-size: 13px; font-weight: 700;
     }
-    .search-row { display: flex; gap: 6px; margin-bottom: 8px; }
-    .search-row input {
-      flex: 1; border: none; border-radius: 10px; padding: 8px 12px;
-      font-size: 14px; outline: none; background: #1e293b; color: #fff;
+    .chk { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+    .chk input { width: 17px; height: 17px; accent-color: #ffcc00; }
+    .btn {
+      border: none; border-radius: 10px; padding: 7px 11px;
+      background: #ffcc00; color: #000; font-weight: 800; font-size: 12px;
     }
-    .search-row button {
-      border: none; border-radius: 10px; padding: 8px 12px;
-      background: #2ecc71; color: #fff; font-weight: 800;
-    }
-    .checks-row {
-      display: flex; justify-content: space-between; align-items: center;
-      font-size: 13px; font-weight: 700; gap: 8px; flex-wrap: wrap;
-    }
-    .chk-lbl { display: flex; align-items: center; gap: 6px; cursor: pointer; }
-    .chk-lbl input { width: 17px; height: 17px; accent-color: #2ecc71; }
-    .zoom-box {
-      position: fixed; right: 12px; top: 112px; z-index: 100;
-      display: flex; flex-direction: column; gap: 6px;
-    }
-    .z-btn {
-      width: 42px; height: 42px; border: none; border-radius: 12px;
-      background: rgba(15, 23, 42, 0.92); color: #fff; font-size: 22px; font-weight: 800;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.35);
-    }
-    .veh {
-      position: absolute; transform: translate(-50%, -50%);
-      background: #2563eb; color: #fff; font-weight: 800; font-size: 11px;
-      padding: 4px 8px; border-radius: 10px; border: 2px solid #fff;
-      box-shadow: 0 2px 6px rgba(0,0,0,0.5); white-space: nowrap; cursor: pointer;
-    }
-    .veh.tram { background: #dc2626; }
-    .veh.trol { background: #059669; }
-    .veh.fav { border-color: #ffd32a; box-shadow: 0 0 10px #ffd32a; }
-    .pin {
-      position: absolute; transform: translate(-50%, -100%);
-      font-size: 28px; filter: drop-shadow(0 3px 5px rgba(0,0,0,0.5)); pointer-events: none;
-    }
-    .toast {
-      position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
-      background: rgba(15, 23, 42, 0.95); color: #ffd32a; padding: 9px 16px;
-      border-radius: 12px; font-size: 13px; font-weight: 800; z-index: 200;
-      border: 1px solid rgba(255, 211, 42, 0.4); white-space: nowrap;
-    }
+    iframe { width: 100%; height: 100%; border: none; display: block; }
   </style>
 </head>
 <body>
-  <div class="top-panel">
-    <div class="search-row">
-      <input type="text" id="q" placeholder="Поиск улицы, дома, метро в СПб...">
-      <button onclick="searchAddr()">🔍</button>
-      <button style="background:#3b82f6" onclick="resetSpb()">📍</button>
-    </div>
-    <div class="checks-row">
-      <label class="chk-lbl"><input type="checkbox" id="showTrn" checked onchange="renderMarkers()"> Показывать транспорт</label>
-      <label class="chk-lbl"><input type="checkbox" id="onlyFav" onchange="renderMarkers()"> ⭐ Только сохранённые (<span id="favCnt">0</span>)</label>
-    </div>
+  <div class="bar">
+    <label class="chk">
+      <input type="checkbox" id="trn" checked onchange="reloadMap()">
+      <span>🚌 Показывать транспорт</span>
+    </label>
+    <button class="btn" onclick="openFull()">Открыть крупно ↗</button>
   </div>
 
-  <div class="zoom-box">
-    <button class="z-btn" onclick="changeZoom(1)">+</button>
-    <button class="z-btn" onclick="changeZoom(-1)">−</button>
-  </div>
-
-  <div id="viewport">
-    <div id="tiles"></div>
-    <div id="markers"></div>
-  </div>
-
-  <div class="toast" id="toast">Нажми на автобус, чтобы добавить в ⭐ Сохранённые</div>
+  <iframe id="ymap"></iframe>
 
   <script>
     var tg = window.Telegram && window.Telegram.WebApp;
     if (tg) { tg.ready(); tg.expand(); }
 
-    var lat = 59.9343, lon = 30.3351, zoom = 15;
-    var pinLat = 59.9343, pinLon = 30.3351;
-    var saved = JSON.parse(localStorage.getItem('spb_fav_trn') || '[]');
-
-    var vehicles = [
-      { id: 'b24', name: '🚌 №24', cls: '', pts: [[59.9368,30.3128],[59.9351,30.3262],[59.9334,30.3396],[59.9315,30.3545],[59.9308,30.3614]], i: 0, t: 0, d: 1, spd: 0.015 },
-      { id: 't5', name: '🚎 №5', cls: 'trol', pts: [[59.9308,30.3614],[59.9315,30.3545],[59.9334,30.3396],[59.9351,30.3262],[59.9368,30.3128]], i: 1, t: 0.4, d: 1, spd: 0.012 },
-      { id: 'tr3', name: '🚋 №3', cls: 'tram', pts: [[59.9238,30.3168],[59.9275,30.3235],[59.9312,30.3302],[59.9342,30.3355],[59.9385,30.3368],[59.9435,30.3380]], i: 0, t: 0, d: 1, spd: 0.014 },
-      { id: 'b3', name: '🚌 №3', cls: '', pts: [[59.9182,30.3552],[59.9235,30.3580],[59.9288,30.3608],[59.9312,30.3620],[59.9375,30.3645]], i: 2, t: 0.2, d: -1, spd: 0.016 },
-      { id: 'tr6', name: '🚋 №6', cls: 'tram', pts: [[59.9475,30.2935],[59.9515,30.3012],[59.9558,30.3095],[59.9566,30.3235],[59.9522,30.3375]], i: 1, t: 0.7, d: 1, spd: 0.013 }
-    ];
-
-    function showToast(msg) {
-      var el = document.getElementById('toast');
-      el.innerText = msg;
-      el.style.display = 'block';
+    function buildUrl() {
+      var showTrn = document.getElementById('trn').checked ? '1' : '0';
+      return 'https://yandex.ru' + '/map-widget/v1/?ll=30.335100%2C59.934300&z=15&l=map' + (showTrn === '1' ? '%2Ctrf%2Ctrfe' : '');
     }
 
-    function toggleFav(id, name) {
-      var idx = saved.indexOf(id);
-      if (idx === -1) {
-        saved.push(id);
-        showToast('⭐ ' + name + ' добавлен в Сохранённые');
-      } else {
-        saved.splice(idx, 1);
-        showToast('Убрано из Сохранённых: ' + name);
-      }
-      localStorage.setItem('spb_fav_trn', JSON.stringify(saved));
-      document.getElementById('favCnt').innerText = saved.length;
-      renderMarkers();
-    }
-    document.getElementById('favCnt').innerText = saved.length;
-
-    function latLonToPixel(la, lo, z) {
-      var n = Math.pow(2, z);
-      var x = (lo + 180) / 360 * n * 256;
-      var rad = la * Math.PI / 180;
-      var y = (1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2 * n * 256;
-      return { x: x, y: y };
+    function reloadMap() {
+      document.getElementById('ymap').src = buildUrl();
     }
 
-    function renderTiles() {
-      var vp = document.getElementById('viewport');
-      var w = vp.clientWidth, h = vp.clientHeight;
-      var center = latLonToPixel(lat, lon, zoom);
-      var offX = w / 2 - center.x, offY = h / 2 - center.y;
-
-      var tilesEl = document.getElementById('tiles');
-      tilesEl.innerHTML = '';
-      var minTx = Math.floor((center.x - w / 2) / 256);
-      var maxTx = Math.floor((center.x + w / 2) / 256);
-      var minTy = Math.floor((center.y - h / 2) / 256);
-      var maxTy = Math.floor((center.y + h / 2) / 256);
-      var maxN = Math.pow(2, zoom);
-
-      for (var tx = minTx; tx <= maxTx; tx++) {
-        for (var ty = minTy; ty <= maxTy; ty++) {
-          if (ty < 0 || ty >= maxN) continue;
-          var wrapX = ((tx % maxN) + maxN) % maxN;
-          var img = document.createElement('img');
-          img.className = 'tile';
-          img.src = 'https://cartocdn.com' + '/rastertiles/voyager/' + zoom + '/' + wrapX + '/' + ty + '.png';
-          img.style.left = (tx * 256 + offX) + 'px';
-          img.style.top = (ty * 256 + offY) + 'px';
-          tilesEl.appendChild(img);
-        }
-      }
-      renderMarkers();
+    function openFull() {
+      var full = 'https://yandex.ru' + '/maps/2/saint-petersburg/?ll=30.335100%2C59.934300&z=15&mode=transport';
+      if (tg && tg.openLink) { tg.openLink(full); } else { window.open(full, '_blank'); }
     }
 
-    function renderMarkers() {
-      var vp = document.getElementById('viewport');
-      var w = vp.clientWidth, h = vp.clientHeight;
-      var center = latLonToPixel(lat, lon, zoom);
-      var offX = w / 2 - center.x, offY = h / 2 - center.y;
+    reloadMap();
+  </script>
+</body>
+</html>
 
-      var mEl = document.getElementById('markers');
-      mEl.innerHTML = '';
-      var pPos = latLonToPixel(pinLat, pinLon, zoom);
-      var pin = document.createElement('div');
-      pin.className = 'pin';
-      pin.innerText = '📍';
-      pin.style.left = (pPos.x + offX) + 'px';
-      pin.style.top = (pPos.y + offY) + 'px';
-      mEl.appendChild(pin);
 
-      if (!document.getElementById('showTrn').checked) return;
-      var onlyFav = document.getElementById('onlyFav').checked;
-
-      vehicles.forEach(function(v) {
-        var isFav = saved.indexOf(v.id) !== -1;
-        if (onlyFav && !isFav) return;
-
-        var p1 = v.pts[v.i];
-        var p2 = v.pts[v.i + v.d] || p1;
-        var curLat = p1[0] + (p2[0] - p1[0]) * v.t;
-        var curLon = p1[1] + (p2[1] - p1[1]) * v.t;
-        var pos = latLonToPixel(curLat, curLon, zoom);
-
-        var el = document.createElement('div');
-        el.className = 'veh ' + v.cls + (isFav ? ' fav' : '');
-        el.innerText = (isFav ? '⭐ ' : '') + v.name;
-        el.style.left = (pos.x + offX) + 'px';
-        el.style.top = (pos.y + offY) + 'px';
-        el.onpointerdown = function(e) { e.stopPropagation(); toggleFav(v.id, v.name); };
-        mEl.appendChild(el);
-      });
-    }
-
-    var drag = false, sx = 0, sy = 0;
-    var vp = document.getElementById('viewport');
-    vp.addEventListener('pointerdown', function(e) { drag = true; sx = e.clientX; sy = e.clientY; });
-    window.addEventListener('pointermove', function(e) {
-      if (!drag) return;
-      var dx = e.clientX - sx, dy = e.clientY - sy;
-      sx = e.clientX; sy = e.clientY;
-      var n = Math.pow(2, zoom) * 256;
-      lon -= dx / n * 360;
-      var rad = lat * Math.PI / 180;
-      var y = (1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2 * n - dy;
-      var n2 = Math.PI - 2 * Math.PI * y / n;
-      lat = 180 / Math.PI * Math.atan(0.5 * (Math.exp(n2) - Math.exp(-n2)));
-      renderTiles();
-    });
-    window.addEventListener('pointerup', function() { drag = false; });
-
-    function changeZoom(dz) { zoom = Math.max(10, Math.min(18, zoom + dz)); renderTiles(); }
-    function resetSpb() { lat = 59.9343; lon = 30.3351; pinLat = 59.9343; pinLon = 30.3351; zoom = 15; renderTiles(); }
-
-    function searchAddr() {
-      var q = document.getElementById('q').value.trim();
-      if (!q) return;
-      fetch('https://openstreetmap.org' + encodeURIComponent(q))
-        .then(function(r) { return r.json(); })
-        .then(function(d) {
-    
