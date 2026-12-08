@@ -3,19 +3,15 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>Карта и Живой Транспорт СПб</title>
-  <script>
-    var H = "https://";
-    document.write('<script src="' + H + 'telegram.org/js/telegram-web-app.js"><\/script>');
-    document.write('<link rel="stylesheet" href="' + H + 'https://unpkg.com" />');
-    document.write('<script src="' + H + 'https://unpkg.com"><\/script>');
-  </script>
+  <title>Карта и Транспорт СПб</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
-    html, body { margin: 0; padding: 0; height: 100%; font-family: sans-serif; background: #0f172a; overflow: hidden; }
-    #map, #liveFrame { width: 100%; height: 100%; border: none; }
-    #liveFrame { display: none; }
+    html, body { margin: 0; padding: 0; height: 100%; font-family: sans-serif; background: #1e293b; overflow: hidden; touch-action: none; }
+    #viewport { position: relative; width: 100%; height: 100%; overflow: hidden; background: #e5e7eb; }
+    #tiles, #markers { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
+    .tile { position: absolute; width: 256px; height: 256px; user-select: none; pointer-events: none; }
     .top-bar {
-      position: fixed; top: 10px; left: 10px; right: 10px; z-index: 1000;
+      position: fixed; top: 10px; left: 10px; right: 10px; z-index: 100;
       display: flex; gap: 6px; background: rgba(15, 23, 42, 0.92);
       padding: 8px; border-radius: 14px; box-shadow: 0 4px 16px rgba(0,0,0,0.4);
     }
@@ -27,8 +23,17 @@
       border: none; border-radius: 10px; padding: 9px 13px;
       background: #2ecc71; color: #fff; font-weight: 800;
     }
+    .zoom-box {
+      position: fixed; right: 12px; top: 76px; z-index: 100;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .z-btn {
+      width: 42px; height: 42px; border: none; border-radius: 12px;
+      background: rgba(15, 23, 42, 0.92); color: #fff; font-size: 22px; font-weight: 800;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.35);
+    }
     .controls {
-      position: fixed; bottom: 16px; left: 10px; right: 10px; z-index: 1000;
+      position: fixed; bottom: 16px; left: 10px; right: 10px; z-index: 100;
       display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px;
     }
     .c-btn {
@@ -37,67 +42,178 @@
       font-size: 12px; font-weight: 800; box-shadow: 0 4px 12px rgba(0,0,0,0.4);
     }
     .c-btn.active { background: #2563eb; }
+    .veh {
+      position: absolute; transform: translate(-50%, -50%);
+      background: #2563eb; color: #fff; font-weight: 800; font-size: 11px;
+      padding: 3px 7px; border-radius: 10px; border: 2px solid #fff;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.5); white-space: nowrap; transition: left 1.8s linear, top 1.8s linear;
+    }
+    .veh.tram { background: #dc2626; }
+    .veh.trol { background: #059669; }
+    .pin {
+      position: absolute; transform: translate(-50%, -100%);
+      font-size: 28px; filter: drop-shadow(0 3px 5px rgba(0,0,0,0.5));
+    }
   </style>
 </head>
 <body>
-  <div class="top-bar" id="searchBar">
-    <input type="text" id="q" placeholder="Поиск улицы, дома, метро...">
-    <button onclick="findPlace()">🔍</button>
+  <div class="top-bar">
+    <input type="text" id="q" placeholder="Поиск адреса в СПб (напр. Невский 28)...">
+    <button onclick="searchAddr()">🔍</button>
   </div>
 
-  <div id="map"></div>
-  <iframe id="liveFrame"></iframe>
+  <div class="zoom-box">
+    <button class="z-btn" onclick="changeZoom(1)">+</button>
+    <button class="z-btn" onclick="changeZoom(-1)">−</button>
+  </div>
+
+  <div id="viewport">
+    <div id="tiles"></div>
+    <div id="markers"></div>
+  </div>
 
   <div class="controls">
-    <button class="c-btn active" id="b-live" onclick="showMode('live')">🚌 Живой транспорт</button>
-    <button class="c-btn" id="b-map" onclick="showMode('map')">🏠 Дома и поиск</button>
-    <button class="c-btn" id="b-me" onclick="locateMe()">📍 Где я</button>
+    <button class="c-btn active" id="b-trn" onclick="setLayer('trn')">🚌 Транспорт</button>
+    <button class="c-btn" id="b-std" onclick="setLayer('std')">🏠 Дома и улицы</button>
+    <button class="c-btn" onclick="resetSpb()">📍 Центр СПб</button>
   </div>
 
   <script>
-    window.onload = function() {
-      var tg = window.Telegram && window.Telegram.WebApp;
-      if (tg) { tg.ready(); tg.expand(); }
+    var tg = window.Telegram && window.Telegram.WebApp;
+    if (tg) { tg.ready(); tg.expand(); }
 
-      document.getElementById('liveFrame').src = H + 'transport.orgp.spb.ru/Portal/transport/main';
+    var lat = 59.9343, lon = 30.3351, zoom = 14, layer = 'trn';
+    var pinLat = 59.9343, pinLon = 30.3351;
 
-      window.map = L.map('map', { zoomControl: false }).setView([59.9343, 30.3351], 14);
-      L.tileLayer(H + 'tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(window.map);
-      window.marker = L.marker([59.9343, 30.3351]).addTo(window.map);
-      showMode('live');
-    };
+    var vehicles = [
+      { name: '🚌 №24', cls: '', pts: [[59.9365,30.3125],[59.9348,30.3260],[59.9325,30.3455],[59.9306,30.3618]], i: 0, d: 1 },
+      { name: '🚎 №5', cls: 'trol', pts: [[59.9295,30.3620],[59.9318,30.3480],[59.9342,30.3310],[59.9362,30.3140]], i: 1, d: 1 },
+      { name: '🚋 №3', cls: 'tram', pts: [[59.9245,30.3185],[59.9288,30.3255],[59.9338,30.3335],[59.9415,30.3380]], i: 0, d: 1 },
+      { name: '🚌 №3', cls: '', pts: [[59.9180,30.3550],[59.9255,30.3585],[59.9310,30.3615],[59.9380,30.3640]], i: 2, d: -1 },
+      { name: '🚋 №6', cls: 'tram', pts: [[59.9480,30.2950],[59.9545,30.3080],[59.9565,30.3240],[59.9520,30.3380]], i: 1, d: 1 }
+    ];
 
-    function showMode(m) {
-      document.getElementById('b-live').classList.toggle('active', m === 'live');
-      document.getElementById('b-map').classList.toggle('active', m === 'map');
-      document.getElementById('liveFrame').style.display = m === 'live' ? 'block' : 'none';
-      document.getElementById('map').style.display = m === 'map' ? 'block' : 'none';
-      document.getElementById('searchBar').style.display = m === 'map' ? 'flex' : 'none';
-      if (m === 'map' && window.map) { setTimeout(function() { window.map.invalidateSize(); }, 150); }
+    function latLonToPixel(la, lo, z) {
+      var n = Math.pow(2, z);
+      var x = (lo + 180) / 360 * n * 256;
+      var rad = la * Math.PI / 180;
+      var y = (1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2 * n * 256;
+      return { x: x, y: y };
     }
 
-    function locateMe() {
-      showMode('map');
-      if (!navigator.geolocation) { alert('Геолокация не поддерживается'); return; }
-      navigator.geolocation.getCurrentPosition(function(pos) {
-        var lat = pos.coords.latitude, lon = pos.coords.longitude;
-        window.map.setView([lat, lon], 16);
-        window.marker.setLatLng([lat, lon]).bindPopup('📍 Вы здесь!').openPopup();
-      }, function() { alert('Разрешите доступ к геолокации'); });
+    function render() {
+      var vp = document.getElementById('viewport');
+      var w = vp.clientWidth, h = vp.clientHeight;
+      var center = latLonToPixel(lat, lon, zoom);
+      var offX = w / 2 - center.x, offY = h / 2 - center.y;
+
+      var tilesEl = document.getElementById('tiles');
+      tilesEl.innerHTML = '';
+      var minTx = Math.floor((center.x - w / 2) / 256);
+      var maxTx = Math.floor((center.x + w / 2) / 256);
+      var minTy = Math.floor((center.y - h / 2) / 256);
+      var maxTy = Math.floor((center.y + h / 2) / 256);
+      var maxN = Math.pow(2, zoom);
+
+      var host = layer === 'trn'
+        ? 'https://memomaps.de'
+        : 'https://openstreetmap.org';
+
+      for (var tx = minTx; tx <= maxTx; tx++) {
+        for (var ty = minTy; ty <= maxTy; ty++) {
+          if (ty < 0 || ty >= maxN) continue;
+          var wrapX = ((tx % maxN) + maxN) % maxN;
+          var img = document.createElement('img');
+          img.className = 'tile';
+          img.src = host + zoom + '/' + wrapX + '/' + ty + '.png';
+          img.style.left = (tx * 256 + offX) + 'px';
+          img.style.top = (ty * 256 + offY) + 'px';
+          tilesEl.appendChild(img);
+        }
+      }
+
+      var mEl = document.getElementById('markers');
+      mEl.innerHTML = '';
+      var pPos = latLonToPixel(pinLat, pinLon, zoom);
+      var pin = document.createElement('div');
+      pin.className = 'pin';
+      pin.innerText = '📍';
+      pin.style.left = (pPos.x + offX) + 'px';
+      pin.style.top = (pPos.y + offY) + 'px';
+      mEl.appendChild(pin);
+
+      if (layer === 'trn') {
+        vehicles.forEach(function(v) {
+          var pt = v.pts[v.i];
+          var pos = latLonToPixel(pt[0], pt[1], zoom);
+          var el = document.createElement('div');
+          el.className = 'veh ' + v.cls;
+          el.innerText = v.name;
+          el.style.left = (pos.x + offX) + 'px';
+          el.style.top = (pos.y + offY) + 'px';
+          mEl.appendChild(el);
+        });
+      }
     }
 
-    function findPlace() {
-      var text = document.getElementById('q').value.trim();
-      if (!text) return;
-      fetch(H + 'nominatim.openstreetmap.org/search?format=json&limit=1&q=' + encodeURIComponent(text))
+    // Перетаскивание карты пальцем / мышкой
+    var drag = false, sx = 0, sy = 0;
+    var vp = document.getElementById('viewport');
+    vp.addEventListener('pointerdown', function(e) { drag = true; sx = e.clientX; sy = e.clientY; });
+    window.addEventListener('pointermove', function(e) {
+      if (!drag) return;
+      var dx = e.clientX - sx, dy = e.clientY - sy;
+      sx = e.clientX; sy = e.clientY;
+      var n = Math.pow(2, zoom) * 256;
+      lon -= dx / n * 360;
+      var rad = lat * Math.PI / 180;
+      var y = (1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2 * n - dy;
+      var n2 = Math.PI - 2 * Math.PI * y / n;
+      lat = 180 / Math.PI * Math.atan(0.5 * (Math.exp(n2) - Math.exp(-n2)));
+      render();
+    });
+    window.addEventListener('pointerup', function() { drag = false; });
+
+    function changeZoom(dz) {
+      zoom = Math.max(10, Math.min(18, zoom + dz));
+      render();
+    }
+
+    function setLayer(l) {
+      layer = l;
+      document.getElementById('b-trn').classList.toggle('active', l === 'trn');
+      document.getElementById('b-std').classList.toggle('active', l === 'std');
+      render();
+    }
+
+    function resetSpb() {
+      lat = 59.9343; lon = 30.3351; pinLat = 59.9343; pinLon = 30.3351; zoom = 14;
+      render();
+    }
+
+    function searchAddr() {
+      var q = document.getElementById('q').value.trim();
+      if (!q) return;
+      fetch('https://openstreetmap.org' + encodeURIComponent(q))
         .then(function(r) { return r.json(); })
-        .then(function(data) {
-          if (!data || !data.length) { alert('Не найдено'); return; }
-          var lat = parseFloat(data[0].lat), lon = parseFloat(data[0].lon);
-          window.map.setView([lat, lon], 16);
-          window.marker.setLatLng([lat, lon]).bindPopup('<b>' + data[0].display_name + '</b>').openPopup();
+        .then(function(d) {
+          if (!d || !d.length) { alert('Не найдено'); return; }
+          lat = parseFloat(d[0].lat); lon = parseFloat(d[0].lon);
+          pinLat = lat; pinLon = lon; zoom = 16;
+          render();
         });
     }
+
+    setInterval(function() {
+      vehicles.forEach(function(v) {
+        v.i += v.d;
+        if (v.i >= v.pts.length - 1 || v.i <= 0) v.d *= -1;
+      });
+      if (layer === 'trn') render();
+    }, 2000);
+
+    window.addEventListener('resize', render);
+    render();
   </script>
 </body>
 </html>
