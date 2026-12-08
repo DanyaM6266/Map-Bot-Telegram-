@@ -150,7 +150,7 @@
           var wrapX = ((tx % maxN) + maxN) % maxN;
           var img = document.createElement('img');
           img.className = 'tile';
-          img.src = 'https://cartocdn.com' + zoom + '/' + wrapX + '/' + ty + '.png';
+          img.src = 'https://cartocdn.com' + '/rastertiles/voyager/' + zoom + '/' + wrapX + '/' + ty + '.png';
           img.style.left = (tx * 256 + offX) + 'px';
           img.style.top = (ty * 256 + offY) + 'px';
           tilesEl.appendChild(img);
